@@ -38,8 +38,6 @@
 
 ```bash
 pip install -r requirements.txt
-# 复现完全一致的环境：
-pip install -r requirements.lock.txt
 ```
 
 ### 步骤 1：配置 `.env`
@@ -52,7 +50,7 @@ cp .env.example .env
 
 ```ini
 LLM_API_KEY=sk-xxx
-LLM_MODEL=deepseek-chat
+LLM_MODEL=deepseek-flash
 LLM_BASE_URL=https://api.deepseek.com/v1
 
 EMBEDDING_PROVIDER=siliconflow
@@ -67,6 +65,8 @@ MILVUS_URI=http://127.0.0.1:19530
 > ⚠️ 配置优先级：**环境变量 / `.env` > 代码默认值**——改参数请改 `.env`。
 
 ### 步骤 2：启动 Milvus（三件套）
+
+使用 Chroma 时，从文档入库步骤继续。容器中的应用连接 Milvus 时，请把 `MILVUS_URI` 配置为 `http://milvus:19530`。在宿主机上运行 Python 时使用 `http://127.0.0.1:19530`。
 
 ```bash
 docker compose -f docker-compose.milvus.yml up -d
@@ -108,7 +108,7 @@ docker compose up --build -d
 |--------|------------|------|
 | 健康检查 | `http://127.0.0.1:8000/health` | `{"status":"ok"}` |
 | 接口文档 | `http://127.0.0.1:8000/docs` | Swagger UI |
-| 前端演示 | `http://127.0.0.1:8000/static/demo.html` | 打字机效果 + 引用来源 |
+| 前端演示 | `http://127.0.0.1:8000/static/demo.html` | 流式回答、引用来源和 Agent 工具轨迹 |
 | RAG 问答 | `POST /chat/stream` | SSE 流式返回 |
 | Agent 对话 | `POST /agent/chat` | 调用工具并回答 |
 

@@ -142,7 +142,7 @@ print(某个对象.__doc__)                   # ③ 它的说明
 |------|------|------|
 | `json.dumps(obj, ensure_ascii=False)` | 对象 → JSON 字符串（中文不转义） | ToolMessage / SSE 事件 |
 | `re.fullmatch(pattern, s)` | 整串正则匹配 | 工号格式校验 |
-| `dict.setdefault(k, default)` | 有则取、无则设 | `_agent_sessions.setdefault(sid, AgentSession())` |
+| `dict.get(k)` | 按键取值，缺失时返回 None | `SessionStore.use()` 查会话 |
 | `isinstance(x, dict)` | 类型判断 | 判断工具结果是否为 error |
 | `enumerate(x)` | 编号遍历 | 打分时给候选编号 |
 | `zip(a, b)` | 配对 | 文档与分数配对排序 |
@@ -158,7 +158,7 @@ print(某个对象.__doc__)                   # ③ 它的说明
 | 决定要不要调工具、调哪个、传什么参数 | **模型** | `response.tool_calls` |
 | 真正执行工具 | **你的代码** | `AgentSession._run_tool()` |
 | 把结果回填给模型 | **你的代码** | `ToolMessage(...)` |
-| 循环次数上限 / 失败熔断 | **你的代码** | `max_steps` / `fail_count` |
-| 综合结果给最终回答 | **模型** | `response.content` |
+| 循环次数上限 / 失败熔断 | **你的代码** | `max_steps` / `failures` |
+| 综合结果给最终回答 | **模型** | `response.text` |
 
 > 记住这句话：**模型只做决策，执行永远是代码的活**——这就是 Function Calling 的安全边界。

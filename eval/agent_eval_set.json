@@ -1,0 +1,28 @@
+[
+  {
+    "id": "employee-balance",
+    "turns": [{"question": "E1001 还有多少天年假余额？", "tools": ["query_leave_balance"], "answer_hints": ["7 天"]}]
+  },
+  {
+    "id": "policy-routing",
+    "turns": [{"question": "我们每周的全员远程办公日是哪天？", "tools": ["search_knowledge_base"], "answer_hints": ["周三"]}]
+  },
+  {
+    "id": "mixed-tools",
+    "turns": [{"question": "帮我同时查一下 E1001 剩余几天年假，以及申请年假需要提前几个工作日。", "tools": ["query_leave_balance", "search_knowledge_base"], "answer_hints": ["7 天", "3 个工作日"]}]
+  },
+  {
+    "id": "follow-up",
+    "turns": [
+      {"question": "E1002 的年假总额度有多少天？", "tools": ["query_leave_balance"], "answer_hints": ["5 天"]},
+      {"question": "那这位员工还剩几天年假？", "tools": ["query_leave_balance"], "answer_hints": ["5 天"]}
+    ]
+  },
+  {
+    "id": "clarify-then-query",
+    "turns": [
+      {"question": "帮我查一下我的年假余额。", "tools": [], "answer_hints": ["工号"]},
+      {"question": "我的工号是 E1001。", "tools": ["query_leave_balance"], "answer_hints": ["7 天"]}
+    ]
+  }
+]

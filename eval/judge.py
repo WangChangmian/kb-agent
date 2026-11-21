@@ -1,9 +1,21 @@
 
 
-def normalize(text:str)->str:
-    return text.replace(" ","").replace("\u3000","")
+import re
+import unicodedata
 
-def check_answer(answer:str,hint:str,not_found:bool = False) -> bool:
+
+def normalize(text: str) -> str:
+    return "".join(unicodedata.normalize("NFKC", text).split()).casefold()
+
+def check_answer(answer: str, hint: str, not_found: bool = False) -> bool:
     if not_found:
         return "未找到" in answer
-    return normalize(hint) in normalize(answer)
+    target = normalize(hint)
+    if not target:
+        return False
+    pattern = re.escape(target)
+    if target[0].isdigit():
+        pattern = r"(?<![\d.])" + pattern
+    if target[-1].isdigit():
+        pattern += r"(?![\d.])"
+    return re.search(pattern, normalize(answer)) is not None

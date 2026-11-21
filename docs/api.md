@@ -1,135 +1,41 @@
-# API 文档（kb-agent）
+# API 文档
 
-服务默认地址：`http://127.0.0.1:8000`
-自动生成的交互式文档（Swagger UI）：`http://127.0.0.1:8000/docs`
+默认服务地址为 `http://127.0.0.1:8000`。交互文档位于 `/docs`，双模式演示位于 `/static/demo.html`。两个聊天接口均校验去掉首尾空白后的问题长度为 1 至 2000 个字符。
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/chat/stream` | RAG 问答：**SSE 流式输出 + 引用来源** |
-| POST | `/agent/chat` | Agent 对话：**工具调用 + 会话记忆** |
-| GET | `/health` | 健康检查（容器探活用） |
-| GET | `/static/demo.html` | 前端演示页（打字机效果 + 引用来源） |
+## POST /chat/stream
 
----
+提交 JSON，例如 `{"question":"年假满一年可以休几天？"}`。响应是 SSE 流，每条事件以两个换行结束。前端使用 `fetch` 和 `ReadableStream` 读取带请求体的 POST。
 
-## 1. `POST /chat/stream` —— RAG 流式问答
+```text
+data: {"type":"token","content":"入职满一年每年享有 5 天年假。"}
 
-### 请求
+data: {"type":"sources","sources":[{"source":"星辰科技员工手册.md","section":"年假制度","content":"正式员工入职满 1 年后……","score":0.612}]}
+```
 
-`Content-Type: application/json`
+- `token` 是回答片段。回答完成后发送 `sources`，分数来自精排，纯文本块的 `section` 可以为 null。
+- 证据不足时发送固定的未找到提示及空 `sources` 数组。
+- 依赖失败时发送 `error` 终止事件，含 `code` 和 `content`。检索失败为 `retrieval_error`，生成中断为 `generation_error`。客户端应按终止事件判断结果。
+- 响应头 `X-Request-ID` 可用于定位服务日志。
+
+## POST /agent/chat
+
+首次请求示例：
 
 ```json
 {
-  "question": "年假满一年可以休几天？"
+  "question": "E1001 还剩几天年假？",
+  "include_trace": true
 }
 ```
 
-### 响应（Server-Sent Events）
+返回 `answer`、`session_id`、`request_id` 和 `status`。设置 `include_trace: true` 会附带模型调用步数、总耗时和各工具的步骤、名称、结果状态、耗时。第二轮原样传回 `session_id`，例如继续问「他已经休了几天？」。
 
-`Content-Type: text/event-stream`，逐条推送：
+- 省略会话标识时，服务分配独立的随机标识。也接受长度为 1 至 64 的字母、数字、下划线和连字符组合，用于旧客户端。
+- 状态 `completed` 表示模型给出了回复。`tool_failure`、`step_limit` 和 `tool_limit` 提示本轮提前结束，失败回合不会写入跨轮记忆。
+- 模型异常返回 HTTP 502（`model_error`）。工具依赖不可用或所有会话槽都在忙时返回 HTTP 503。输入校验失败返回 HTTP 422。
+- 会话保存在当前进程，超出会话容量时淘汰最久未访问的空闲会话。重启应用后会话历史清空。
+- 追问可以沿用前轮的员工工号和姓名。成功查询后的会话历史用员工标识摘要代替回答文本，提示模型再次查询当前数值。
 
-```
-data: {"type": "token", "content": "根据"}
+## GET /health
 
-data: {"type": "token", "content": "参考资料"}
-
-data: {"type": "token", "content": "，正式员工入职满 1 年后每年享有 5 天带薪年假。"}
-
-data: {"type": "sources", "sources": [{"source": "data/sample/星辰科技员工手册.md", "content": "正式员工入职满 1 年后，每年享有 5 天带薪年假…", "score": 0.612}]}
-```
-
-**事件类型说明**：
-
-| `type` | 含义 | 前端处理 |
-|--------|------|---------|
-| `token` | 正文片段（可能包含空片段，需过滤空串） | 逐块追加到回答区 → 打字机效果 |
-| `sources` | **最后一条**：引用来源列表 | 渲染到底部（文件名 + 片段 + 相关度分数） |
-
-> `sources` 为空数组 `[]` 表示本次未检索到相关内容（此时回答会是"资料中未找到"）。
-
-### 客户端要点
-
-> ⚠️ 浏览器原生 `EventSource` **只支持 GET、不能带请求体**——所以本项目前端用 **`fetch` + `ReadableStream`** 手动读取流，并按空行（`\n\n`）切分 SSE 事件。
-
-### curl 测试
-
-```bash
-curl -N -X POST http://127.0.0.1:8000/chat/stream \
-  -H "Content-Type: application/json" \
-  -d "{\"question\":\"年假满一年可以休几天？\"}"
-```
-
-（`-N` = 关闭缓冲，否则看不到流式效果）
-
----
-
-## 2. `POST /agent/chat` —— Agent 对话（工具调用 + 记忆）
-
-### 请求
-
-```json
-{
-  "question": "员工 E1001 的年假还剩几天？公司规定满一年可以休几天？",
-  "session_id": "user-123"
-}
-```
-
-| 字段 | 必填 | 说明 |
-|------|------|------|
-| `question` | ✅ | 用户问题 |
-| `session_id` | ❌ | 会话标识，默认 `"default"`。**同一个 `session_id` = 同一段记忆**，支持"那他的年假呢"这类指代追问 |
-
-### 响应
-
-```json
-{
-  "answer": "E1001（张三）的年假剩余 7 天；公司规定：入职满 1 年后每年 5 天，满 5 年 10 天，满 10 年 15 天。"
-}
-```
-
-### 服务内部行为
-
-1. 模型决策是否需要调用工具，输出 `tool_calls`
-2. 服务执行工具（**模型不执行代码**）：
-   - `query_leave_balance` —— 查员工私有数据（年假余额）
-   - `search_knowledge_base` —— 查公司制度（**RAG 即工具**）
-3. 工具结果作为 `ToolMessage`（带 `tool_call_id`）回填，模型据此给出最终回答
-
-**生产安全锁**：最大循环 4 轮（防死循环）｜工具连续失败 2 次熔断（防反复横跳）
-
-### curl 测试
-
-```bash
-curl -X POST http://127.0.0.1:8000/agent/chat \
-  -H "Content-Type: application/json" \
-  -d "{\"question\":\"员工 E1001 的年假还剩几天？\",\"session_id\":\"user-123\"}"
-```
-
----
-
-## 3. `GET /health` —— 健康检查
-
-```json
-{"status": "ok"}
-```
-
-用途：Docker / K8s 探活，判断服务是否就绪。
-
----
-
-## 4. 错误码
-
-| 状态码 | 含义 | 常见原因与排查 |
-|--------|------|---------------|
-| **422** | 请求体校验失败 | 字段名写错（必须叫 `question`）、类型不对。FastAPI 会返回详细字段错误 |
-| **500** | 服务端异常 | 依赖不可用：向量库（Milvus 未启动 / 连接失败）、LLM API（Key 无效 / 余额不足）。查看服务终端日志 |
-| **404** | 路径不存在 | 检查 URL；`/static/...` 需要静态目录挂载正确 |
-
----
-
-## 5. 生产化待办（已知缺口）
-
-- [ ] **鉴权**：当前接口无任何认证，任何人可调用（生产必须加 API Key / 登录）
-- [ ] **限流**：防止接口被刷（429 尚未实现）
-- [ ] **SSE 断线重连**：客户端异常断开后的续传与幂等
-- [ ] **会话存储**：当前记忆存在进程内存（`dict`），多实例部署需换成 Redis
+返回 `{"status":"ok"}`，用于检查应用进程存活。模型供应商和向量库的可用性由聊天接口的响应反映。

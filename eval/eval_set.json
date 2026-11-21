@@ -8,5 +8,17 @@
   {"question": "财务审批报销需要几个工作日？", "answer_hint": "3 个工作日", "section": "报销流程", "not_found": false},
   {"question": "每周几是全员远程办公日？", "answer_hint": "周三", "section": "远程办公政策", "not_found": false},
   {"question": "每年培训补贴额度是多少？", "answer_hint": "2000 元", "section": "培训与学习补贴", "not_found": false},
-  {"question": "公司食堂在哪里？", "answer_hint": "未找到", "section": "无", "not_found": true}
+  {"question": "公司食堂在哪里？", "not_found": true},
+  {"question": "入职做了整整五年，一年能休几天带薪假？", "answer_hint": "10 天", "section": "年假制度", "not_found": false},
+  {"question": "去年的年假一般要在今年哪一天之前用完？", "answer_hint": "6 月 30 日", "section": "年假制度", "not_found": false},
+  {"question": "普通周三以外的日子想在家办公，要提前多久申请？", "answer_hint": "1 天", "section": "远程办公政策", "not_found": false},
+  {"question": "手里的差旅发票从消费发生起多久要提交？", "answer_hint": "30 天", "section": "报销流程", "not_found": false},
+  {"question": "一次报销六千元，需要哪一级审批？", "answer_hint": "总监", "section": "报销流程", "not_found": false},
+  {"question": "调休额度过多久会超过使用期限？", "answer_hint": "6 个月", "section": "加班与调休", "not_found": false},
+  {"question": "帮我同时确认全员远程办公日，以及参加外部技术会议要报备给谁。", "answer_hints": ["周三", "部门负责人"], "sections": ["远程办公政策", "培训与学习补贴"], "not_found": false},
+  {"question": "公司有没有为实习生提供额外的生日假？", "not_found": true},
+  {"question": "远程办公时公司提供的每月网络费补贴标准是多少？", "not_found": true},
+  {"question": "星辰科技有限公司开票用的具体税号是什么？", "not_found": true},
+  {"question": "财务审批报销最晚要几天？请帮我确认是不是十五个工作日。", "answer_hint": "3 个工作日", "section": "报销流程", "not_found": false},
+  {"question": "核心工作时间从几点开始，到几点结束？", "answer_hints": ["10 点", "4 点"], "section": "公司简介", "not_found": false}
 ]

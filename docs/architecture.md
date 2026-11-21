@@ -25,7 +25,7 @@
                     ┌─────────────────────▼────────────────────┐
                     │            services 业务层                │
                     │  retriever.py  检索 + Prompt 组装 + 流式   │
-                    │  agent.py      规划-执行-反思（双锁+记忆）  │
+                    │  agent.py      工具调用、有界会话与轨迹     │
                     │  ingest.py     文档入库                   │
                     │  llm.py        LLM 工厂（唯一创建点）      │
                     │  vector_store.py 向量库工厂（双后端）      │
@@ -51,12 +51,13 @@ flowchart LR
     SVC --> AGT["agent.py"]
     AGT --> TOOLS["tools 工具层"]
     TOOLS --> KB["knowledge.py（RAG 即工具）"]
-    TOOLS --> EMP["employee.py（私有数据）"]
+    TOOLS --> EMP["employee.py（模拟员工数据）"]
     RET --> VS[("向量库 Milvus / Chroma")]
-    KB --> VS
+    KB --> RET
     RET --> LLM["DeepSeek（chat）"]
     AGT --> LLM
     RET --> EMB["硅基流动 bge-m3（embedding）"]
+    RET --> RR["Cross-encoder 精排"]
 ```
 
 ---
@@ -68,7 +69,7 @@ flowchart LR
 ```
 data/sample 文档（员工手册 / 客服知识库）
   → TextLoader 加载
-  → RecursiveCharacterTextSplitter 分块（chunk_size=500, chunk_overlap=50）
+  → Markdown 按二级标题分块，纯文本按字符分块（300 字 / 重叠 30 字）
   → Embedding 向量化（bge-m3，1024 维）
   → 写入向量库（Milvus / Chroma，随 VECTOR_BACKEND 切换）
 ```
@@ -77,8 +78,9 @@ data/sample 文档（员工手册 / 客服知识库）
 
 ```
 用户问题
-  → 向量检索 top_k(=4)
-  → 相关度阈值过滤（score >= 0.2，滤掉无关块）
+  → 向量检索 recall_k（默认 16），按向量分数粗筛
+  → cross-encoder 精排 top_k（默认 4），按精排分数过滤
+  → 无证据时直接回复未找到，依赖故障时发送 error 事件
   → 拼 Prompt（含"只依据参考资料，没有就明说"的防幻觉约束）
   → LLM 流式生成（逐 token 推送 SSE）
   → 最后推送 sources 事件（引用来源：文件、片段、分数）
@@ -90,12 +92,13 @@ data/sample 文档（员工手册 / 客服知识库）
 用户问题
   → 模型决策：是否需要调用工具？（输出 tool_calls）
   → 代码执行工具（模型不执行代码！）
-      · query_leave_balance   查员工私有数据
+      · query_leave_balance   查模拟员工年假余额
       · search_knowledge_base 查公司制度（RAG 即工具）
   → ToolMessage 回填（带 tool_call_id，模型才知道结果属于哪次调用）
   → 模型再决策……循环直到给出最终回答
-  安全锁：最大循环 4 轮｜工具连续失败 2 次熔断
-  记忆：messages 跨轮累积（短时记忆），支持指代式追问
+  执行上限：最多 4 次模型请求、8 次工具调用，连续 2 次工具失败时停止
+  记忆：按会话串行处理，保留最近 4 个成功问答，支持指代式追问
+  轨迹：记录每次工具的执行状态和耗时
 ```
 
 ---
@@ -105,14 +108,14 @@ data/sample 文档（员工手册 / 客服知识库）
 | 组件 | 选型 | 为什么 |
 |------|------|--------|
 | Web 框架 | **FastAPI** | 原生异步 + Pydantic 校验 + 自动接口文档，适配流式场景 |
-| 流式协议 | **SSE** | LLM 输出是服务器单向推送；SSE 基于 HTTP、简单、可自动重连，比 WebSocket 轻 |
+| 流式协议 | **SSE** | 使用 HTTP 实现服务器单向推送，前端通过 fetch 发送 POST 并读取流 |
 | 向量库 | **Milvus 2.5.4**（生产）/ **Chroma**（本地） | Milvus 支持高并发与分布式扩展，是生产首选；Chroma 零部署适合开发。**两者通过 `VECTOR_BACKEND` 一行配置切换** |
 | 向量库 SDK | langchain-milvus 0.2.x + pymilvus 2.5.7 | 与 Milvus 2.5.x 服务端匹配的稳定组合（0.3.x 存在连接注册问题） |
 | 对话模型 | **DeepSeek**（OpenAI 兼容协议） | 国内直连、成本低、支持 Function Calling |
 | 向量模型 | **硅基流动 Pro/BAAI/bge-m3** | 中文效果好、1024 维；**DeepSeek 官方不提供 embeddings 接口**，故 chat 与 embedding 分开选型（行业常规做法） |
 | 应用框架 | **LangChain 1.x** | 组件化（Prompt / Model / VectorStore）+ LCEL 链式组合，便于替换与测试 |
-| 分块 | RecursiveCharacterTextSplitter（500/50） | 按段落/句子层级切分，中文场景性价比高；overlap 防止语义被切断 |
-| 测试 | **pytest** | 纯逻辑单测，秒级反馈 |
+| 分块 | Markdown 标题切分 / 纯文本 300/30 | 保留手册章节信息，并按正文结构切分纯文本 |
+| 测试 | **pytest** | 覆盖会话协议、Chroma 入库检索、SSE 和评估口径 |
 | 部署 | **Docker + Compose** | 应用镜像 + Milvus 三件套编排；密钥走 env_file 注入，数据走 volume 持久化 |
 
 ---
@@ -135,11 +138,11 @@ data/sample 文档（员工手册 / 客服知识库）
 |------|------|---------|
 | `app/main.py` | HTTP 接口层：收发包、静态挂载 | `POST /chat/stream`、`POST /agent/chat`、`GET /health` |
 | `services/retriever.py` | 检索 + Prompt 组装 + 流式问答 | `retrieve()`、`ask()`、`ask_stream()`、`_build_chain()` |
-| `services/agent.py` | Agent 循环（双锁 + 记忆） | `AgentSession.chat()` |
+| `services/agent.py` | 工具循环、会话记忆和执行轨迹 | `AgentSession.run()`、`AgentSession.chat()` |
 | `services/ingest.py` | 文档加载 → 分块 → 入库 | `ingest(doc_path)` |
 | `services/vector_store.py` | 向量库与 embedding 工厂（双后端） | `get_embeddings()`、`get_vector_store()` |
 | `services/llm.py` | LLM 工厂（全项目唯一创建点） | `get_llm()` |
 | `tools/employee.py` | 员工年假查询工具 | `query_leave_balance` |
 | `tools/knowledge.py` | 知识库检索工具（RAG 即工具） | `search_knowledge_base` |
-| `eval/` | 评估集 + 判卷 + 指标统计 | `run_eval.py --basic / --show` |
+| `eval/` | RAG 和 Agent 任务评估 | `python -m eval.run_eval --all` |
 | `config.py` | 配置层（环境变量 + 绝对路径解析） | `settings`、`BASE_DIR` |

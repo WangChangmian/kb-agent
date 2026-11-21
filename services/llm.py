@@ -1,21 +1,24 @@
-"""LLM 封装：全项目唯一创建 ChatOpenAI 的地方。
+"""配置 OpenAI 兼容的对话模型。"""
+from urllib.parse import urlsplit
 
-为什么单独一层？
-换模型、加日志、加缓存、统一超时/重试 —— 都只改这一个文件。
-（企业里还会在这层接 LangSmith / Langfuse 做 tracing）
-"""
 from langchain_openai import ChatOpenAI
 
 from config import settings
 
 
 def get_llm() -> ChatOpenAI:
-    """工厂函数：每次调用返回新的 LLM 实例。"""
+    options = {}
+    if urlsplit(settings.llm_base_url).hostname == "api.deepseek.com":
+        # 官方思考模式需要在工具调用的后续请求回放 reasoning_content。
+        options["extra_body"] = {"thinking": {"type": "disabled"}}
+
     return ChatOpenAI(
         model=settings.llm_model,
         api_key=settings.llm_api_key,
         base_url=settings.llm_base_url,   # DeepSeek 等 OpenAI 兼容厂商填这行；OpenAI 官方可不填
         temperature=settings.llm_temperature,
+        max_tokens=1024,
         timeout=60,
         max_retries=2,
+        **options,
     )

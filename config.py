@@ -10,6 +10,7 @@
 """
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 项目根目录：以 config.py 所在位置为准，CWD 无关
@@ -25,7 +26,7 @@ class Settings(BaseSettings):
 
     # ---- 对话模型（真实值在 .env，这里只是兜底占位）----
     llm_api_key: str = "sk-xxx"                      # 生产必须环境变量注入
-    llm_model: str = "deepseek-chat"
+    llm_model: str = "deepseek-flash"
     llm_base_url: str = "https://api.deepseek.com/v1"
     llm_temperature: float = 0.0                     # 检索问答类任务低温，少胡编
 
@@ -42,16 +43,14 @@ class Settings(BaseSettings):
     vector_backend: str = "chroma"
     milvus_uri: str = "http://127.0.0.1:19530"
 
-    # ---- Rerank 精排（可选：rerank_api_key 留空则复用 embedding / llm 的 key）----
-    # 为什么要 rerank：embedding 对中文区分度差（相关块 0.76 / 无关块 0.58，差 0.18，没法设阈值）；
-    # cross-encoder 精排后（相关 0.94 / 无关 0.001，差 0.94），才可以靠绝对分数判断"库里有没有答案"。
+    # Rerank 失败由调用方报告。阈值通过固定评估集校准。
     rerank_url: str = "https://api.siliconflow.cn/v1/rerank"
     rerank_model: str = "BAAI/bge-reranker-v2-m3"
     rerank_api_key: str = ""                         # 留空则复用 embedding 的 key
 
     # ---- 检索参数----
-    retriever_top_k: int = 4                         # 精排后最终返回几条
-    retriever_recall_k: int = 16                     # 召回阶段取几条交给 rerank
+    retriever_top_k: int = Field(default=4, gt=0)
+    retriever_recall_k: int = Field(default=16, gt=0)
     retriever_score_threshold: float = 0.2           # embedding 分数门槛（粗筛）
     rerank_score_threshold: float = 0.1              # rerank 分数门槛（判定"库中有没有答案"）
 

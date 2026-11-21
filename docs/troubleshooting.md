@@ -119,7 +119,7 @@ EMBEDDING_MODEL=BAAI/bge-m3
 **解决**：
 - 工具 docstring 写清楚「什么时候该用」（模型靠它判断）
 - System prompt 里明确工具的适用场景
-- 检查模型是否支持 Function Calling（deepseek-chat 支持；部分小模型不支持）
+- 检查模型是否支持 Function Calling（例如 DeepSeek 官方的 `deepseek-flash`）
 
 ### 19. `ToolMessage` 报 id 相关错误
 **原因**：`tool_call_id` 没对上。
