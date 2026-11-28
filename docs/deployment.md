@@ -50,7 +50,7 @@ cp .env.example .env
 
 ```ini
 LLM_API_KEY=sk-xxx
-LLM_MODEL=deepseek-flash
+LLM_MODEL=deepseek-v4-flash
 LLM_BASE_URL=https://api.deepseek.com/v1
 
 EMBEDDING_PROVIDER=siliconflow
@@ -158,6 +158,8 @@ docker compose -f docker-compose.milvus.yml down
 # 停止并删除数据（谨慎！会清空 volumes/）
 docker compose -f docker-compose.milvus.yml down -v
 ```
+
+> ⚠️ 从旧版（追加式入库）升级到幂等入库时，**先删集合/清空向量库再 `python scripts/seed.py`**：旧块是随机 UUID，Milvus 集合也可能按 `auto_id` 创建，和新的内容哈希 id 对不上；不清干净会出现新旧两套块。
 
 ---
 

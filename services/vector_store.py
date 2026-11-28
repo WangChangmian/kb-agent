@@ -1,4 +1,3 @@
-#使用milvus三件套
 from langchain_chroma import Chroma
 
 from config import settings

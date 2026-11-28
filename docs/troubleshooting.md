@@ -14,7 +14,7 @@
 
 ### 2. `ModuleNotFoundError: No module named 'langchain_community.document_loaders'`
 **原因**：LangChain 1.x 在精简 community 包，个别 loader 可能被挪走。
-**解决**：我们的 `m1_reference.py` 已内置纯 Python 兜底（`Path.read_text`），不影响项目跑通。
+**解决**：本项目入库直接用 `TextLoader(encoding="utf-8")`；如果 loader 不可用，可改用 `Path.read_text` 兜底，不影响跑通。
 
 ### 3. `pip install chromadb` 报错（要编译/找不到 wheel）
 **原因**：Python 版本太新或平台缺依赖。
@@ -113,13 +113,13 @@ EMBEDDING_MODEL=BAAI/bge-m3
 
 ### 17. `create_react_agent` 报 DeprecationWarning 或不存在
 **原因**：LangGraph v1 改名 `create_agent`。
-**解决**：`m3_reference.py` 已内置跨版本兜底（try/except），直接跑即可。
+**解决**：本项目是手写 Function Calling 循环（`services/agent.py`），不依赖 `create_react_agent`；在本机跑 LangGraph 参考示例时注意 v1 改名 `create_agent`，可用 try/except 兜底。
 
 ### 18. 模型一直不调用工具 / 乱调工具
 **解决**：
 - 工具 docstring 写清楚「什么时候该用」（模型靠它判断）
 - System prompt 里明确工具的适用场景
-- 检查模型是否支持 Function Calling（例如 DeepSeek 官方的 `deepseek-flash`）
+- 检查模型是否支持 Function Calling（例如 DeepSeek 官方的 `deepseek-v4-flash`）
 
 ### 19. `ToolMessage` 报 id 相关错误
 **原因**：`tool_call_id` 没对上。

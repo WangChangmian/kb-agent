@@ -15,7 +15,7 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-在新建的配置中填入 DeepSeek 的 `LLM_API_KEY` 和硅基流动的 `EMBEDDING_API_KEY`。模板使用 Chroma 本地持久化、`deepseek-flash` 和硅基流动的 bge-m3。精排与向量服务共用硅基流动凭证。已配置 Milvus 的环境可先启动 Milvus，或在 PowerShell 执行 `$env:VECTOR_BACKEND = "chroma"` 临时切到 Chroma。
+在新建的配置中填入 DeepSeek 的 `LLM_API_KEY` 和硅基流动的 `EMBEDDING_API_KEY`。模板使用 Chroma 本地持久化、`deepseek-v4-flash` 和硅基流动的 bge-m3。精排与向量服务共用硅基流动凭证。已配置 Milvus 的环境可先启动 Milvus，或在 PowerShell 执行 `$env:VECTOR_BACKEND = "chroma"` 临时切到 Chroma。
 
 ```powershell
 python scripts/seed.py
@@ -24,7 +24,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 打开 [演示页](http://127.0.0.1:8000/static/demo.html)，用「Agent 工具调用」模式发送混合问题，接着问「他已经休了几天？」。在「知识库检索」模式发送「年假满一年可以休几天？」可以查看原文片段。
 
-建议对新库执行一次入库。当前脚本以追加方式写入，重复执行会产生重复块。更换向量模型时请使用重新构建的索引。需要运行 Milvus 或容器时，参见 [部署指南](docs/deployment.md)。
+建议对新库执行一次入库。入库脚本按**内容哈希当 id**，重复执行只会覆盖、不会产生重复块（幂等）；从旧版升级时建议先删除/清空旧集合再入库（旧块是随机 id，Milvus 集合也可能按 `auto_id` 创建，与新 id 对不上）。注意：**文档内容更新后重新入库，旧版本的块会残留**（哈希 id 只覆盖"同内容"，不清理"旧版本"）——需要先删对应的旧块或整库重建再入库。更换向量模型时请使用重新构建的索引。需要运行 Milvus 或容器时，参见 [部署指南](docs/deployment.md)。
 
 ## 工作流程
 

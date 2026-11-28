@@ -16,6 +16,9 @@ from langchain_text_splitters import (
     RecursiveCharacterTextSplitter,
 )
 
+import hashlib
+
+from config import settings
 from services.vector_store import get_vector_store
 
 
@@ -31,8 +34,6 @@ def ingest(doc_path: str) -> int:
             strip_headers=False,          # 标题保留在正文里，相当于天然的上下文增强
         )
         chunks = splitter.split_text(text)
-        for c in chunks:                  # 它不保留 loader 的 metadata，手动补 source
-            c.metadata["source"] = doc_path
     else:
         # 非结构化文本：按字符切
         splitter = RecursiveCharacterTextSplitter(
@@ -42,9 +43,43 @@ def ingest(doc_path: str) -> int:
         )
         chunks = splitter.split_documents(docs)
 
+    # 统一 metadata：每块都要有 source 和 section（纯文本块的 section 用空串）。
+    # 为什么必须补齐：Milvus 的集合 schema 由"第一条写入的 metadata"决定——
+    # 如果第一个入库的纯文本没有 section，整张表就没有 section 字段，
+    # 之后手册块的章节名会被静默丢弃（评估 evidence_hit 会全挂）。空串兜底让结果与入库顺序无关。
+    for chunk in chunks:
+        chunk.metadata.setdefault("section", "")
+        chunk.metadata.setdefault("source", doc_path)
+
+    # 幂等：用内容哈希当块 id。
+    # 旧版不传 ids 时，langchain 每次为每块生成随机 UUID——重跑一次库就翻倍（README 有说明）。
+    # 现在：同内容 → 同 md5 → 同 id → 覆盖写入，重跑多少次结果都不变。
+    # 同一文档内内容完全相同的块只写一次（同 id 在 Milvus upsert 里要求唯一）。
+    seen: set[str] = set()
+    ids: list[str] = []
+    unique_chunks = []
+    for chunk in chunks:
+        digest = hashlib.md5(chunk.page_content.encode("utf-8")).hexdigest()
+        if digest in seen:
+            continue
+        seen.add(digest)
+        ids.append(digest)
+        unique_chunks.append(chunk)
+    if not unique_chunks:
+        return 0
+
     vs = get_vector_store()
-    vs.add_documents(chunks)
-    return len(chunks)
+    if settings.vector_backend.lower() == "milvus":
+        # Milvus 的 add_documents 内部是 insert（重复 id 会冲突），用官方 upsert 覆盖；
+        # 但 upsert 要求集合已存在——首次入库先走 add_documents 建集合，之后才 upsert
+        if vs.col is None:
+            vs.add_documents(unique_chunks, ids=ids)
+        else:
+            vs.upsert(ids=ids, documents=unique_chunks)
+    else:
+        # Chroma 的 add_documents 内部就是 upsert：传 ids 即覆盖
+        vs.add_documents(unique_chunks, ids=ids)
+    return len(unique_chunks)
 
 
 if __name__ == "__main__":

@@ -26,15 +26,15 @@ class Settings(BaseSettings):
 
     # ---- 对话模型（真实值在 .env，这里只是兜底占位）----
     llm_api_key: str = "sk-xxx"                      # 生产必须环境变量注入
-    llm_model: str = "deepseek-flash"
+    llm_model: str = "deepseek-v4-flash"
     llm_base_url: str = "https://api.deepseek.com/v1"
     llm_temperature: float = 0.0                     # 检索问答类任务低温，少胡编
 
     # ---- Embeddings（真实值在 .env）----
     # 真实坑：DeepSeek 官方【没有】embeddings 接口！chat 与 embeddings 可以不同厂商
     # provider 三选一：openai / siliconflow / bge
-    embedding_provider: str = "openai"
-    embedding_model: str = "text-embedding-3-small"
+    embedding_provider: str = "siliconflow"
+    embedding_model: str = "Pro/BAAI/bge-m3"
     embedding_api_key: str = ""                      # 留空则复用 llm_api_key
     embedding_base_url: str = ""                     # siliconflow 填；OpenAI 官方留空
 
