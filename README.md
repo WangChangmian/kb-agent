@@ -57,6 +57,5 @@ python -m eval.run_eval --all --output eval-report.json
 
 - [接口与错误约定](docs/api.md)
 - [系统架构](docs/architecture.md)
-- [面试讲稿](docs/interview_script.md)
 
 员工数据是内存中的演示样例。默认服务只绑定本机，公共部署需要接入身份和授权，并限制访问频率。当前会话也保存在应用进程内，多实例部署需要共享会话存储。
