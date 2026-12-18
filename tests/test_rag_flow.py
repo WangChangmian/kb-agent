@@ -1,5 +1,5 @@
 import asyncio
-import io
+from unittest.mock import Mock
 import json
 
 import httpx
@@ -24,11 +24,14 @@ def test_ingest_retrieve_and_preserve_score_precision(tmp_path, monkeypatch):
 
     response = {"results": [{"index": 0, "relevance_score": 0.09999}]}
 
-    def rerank(request, timeout):
-        assert json.loads(request.data)["top_n"] == 1
-        return io.BytesIO(json.dumps(response).encode())
+    def rerank(url, *, json, headers, timeout):
+        assert json["top_n"] == 1
+        mocked_response = Mock()
+        mocked_response.raise_for_status.return_value = None
+        mocked_response.json.return_value = response
+        return mocked_response
 
-    monkeypatch.setattr(retriever.urllib.request, "urlopen", rerank)
+    monkeypatch.setattr(retriever.requests, "post", rerank)
     assert retriever.retrieve("年假有几天？") == []
     response["results"][0]["relevance_score"] = 0.10001
     assert retriever.retrieve("年假有几天？")[0].metadata["section"] == "年假制度"

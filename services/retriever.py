@@ -1,11 +1,10 @@
 """向量召回、精排和基于证据的回答。"""
-import json
 import logging
 import math
-import urllib.request
 
 from langchain_core.documents import Document
 from langchain_core.prompts import ChatPromptTemplate
+import requests
 
 from config import settings
 from services.llm import get_llm
@@ -32,16 +31,16 @@ def _rerank(question: str, docs: list[Document], top_n: int) -> list[Document]:
     }
     api_key = settings.rerank_api_key or settings.embedding_api_key
     try:
-        req = urllib.request.Request(
+        resp = requests.post(
             settings.rerank_url,
-            data=json.dumps(payload).encode("utf-8"),
+            json=payload,
             headers={
                 "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
             },
+            timeout=30,
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.load(resp)
+        resp.raise_for_status()
+        data = resp.json()
 
         results = data["results"]
         if not isinstance(results, list) or len(results) != payload["top_n"]:
@@ -53,7 +52,7 @@ def _rerank(question: str, docs: list[Document], top_n: int) -> list[Document]:
             score = item["relevance_score"]
             if type(index) is not int or not 0 <= index < len(docs) or index in seen:
                 raise ValueError("invalid rerank result index")
-            if type(score) not in (float, int) or not math.isfinite(score):
+            if type(score) not in (int, float) or not math.isfinite(score):
                 raise ValueError("invalid rerank score")
             seen.add(index)
             doc = docs[index]
